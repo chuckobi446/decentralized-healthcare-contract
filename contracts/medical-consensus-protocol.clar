@@ -88,7 +88,7 @@
   }
 )
 
-;; Case outcomes and follow-up tracking
+;; Case outcomes tracking
 (define-map case-outcomes
   { case-id: (buff 32) }
   {
@@ -100,21 +100,6 @@
     complications: bool,
     follow-up-required: bool,
     outcome-description: (buff 256)
-  }
-)
-
-;; Peer review and quality assurance
-(define-map peer-reviews
-  { review-id: (buff 32) }
-  {
-    case-id: (buff 32),
-    reviewer-id: principal,
-    reviewed-provider-id: principal,
-    review-score: uint, ;; 1-100
-    review-comments: (buff 200),
-    review-timestamp: uint,
-    review-category: (string-ascii 30), ;; "diagnosis", "treatment", "communication", "professionalism"
-    improvement-suggestions: (buff 200)
   }
 )
 
@@ -140,7 +125,6 @@
 ;; ===========================================
 
 (define-data-var next-case-id uint u1)
-(define-data-var next-review-id uint u1)
 (define-data-var next-recommendation-id uint u1)
 (define-data-var total-cases uint u0)
 (define-data-var total-consensus-reached uint u0)
@@ -154,15 +138,6 @@
 (define-private (generate-case-id)
   (let ((current-id (var-get next-case-id)))
     (var-set next-case-id (+ current-id u1))
-    (sha256 (concat (unwrap-panic (to-consensus-buff? current-id)) 
-                    (unwrap-panic (to-consensus-buff? block-height))
-                    (unwrap-panic (to-consensus-buff? tx-sender))))
-  )
-)
-
-(define-private (generate-review-id)
-  (let ((current-id (var-get next-review-id)))
-    (var-set next-review-id (+ current-id u1))
     (sha256 (concat (unwrap-panic (to-consensus-buff? current-id)) 
                     (unwrap-panic (to-consensus-buff? block-height))))
   )
@@ -412,46 +387,6 @@
   )
 )
 
-;; ===========================================
-;; PUBLIC FUNCTIONS - PEER REVIEW
-;; ===========================================
-
-;; Submit peer review
-(define-public (submit-peer-review
-  (case-id (buff 32))
-  (reviewed-provider-id principal)
-  (review-score uint)
-  (review-comments (buff 200))
-  (review-category (string-ascii 30))
-  (improvement-suggestions (buff 200)))
-  
-  (if (> review-score u100)
-    err-invalid-input
-    (let ((review-id (generate-review-id)))
-      (map-set peer-reviews
-        { review-id: review-id }
-        {
-          case-id: case-id,
-          reviewer-id: tx-sender,
-          reviewed-provider-id: reviewed-provider-id,
-          review-score: review-score,
-          review-comments: review-comments,
-          review-timestamp: block-height,
-          review-category: review-category,
-          improvement-suggestions: improvement-suggestions
-        }
-      )
-      ;; Update provider reputation based on peer review
-      (update-provider-reputation reviewed-provider-id review-score)
-      (ok review-id)
-    )
-  )
-)
-
-;; ===========================================
-;; PUBLIC FUNCTIONS - OUTCOME TRACKING
-;; ===========================================
-
 ;; Report case outcome
 (define-public (report-case-outcome
   (case-id (buff 32))
@@ -462,22 +397,24 @@
   (follow-up-required bool)
   (outcome-description (buff 256)))
   
-  (map-set case-outcomes
-    { case-id: case-id }
-    {
-      outcome-reported-by: tx-sender,
-      actual-outcome: actual-outcome,
-      outcome-timestamp: block-height,
-      treatment-effectiveness: treatment-effectiveness,
-      patient-satisfaction: patient-satisfaction,
-      complications: complications,
-      follow-up-required: follow-up-required,
-      outcome-description: outcome-description
-    }
+  (begin
+    (map-set case-outcomes
+      { case-id: case-id }
+      {
+        outcome-reported-by: tx-sender,
+        actual-outcome: actual-outcome,
+        outcome-timestamp: block-height,
+        treatment-effectiveness: treatment-effectiveness,
+        patient-satisfaction: patient-satisfaction,
+        complications: complications,
+        follow-up-required: follow-up-required,
+        outcome-description: outcome-description
+      }
+    )
+    ;; Update provider reputations based on outcome
+    ;; This would involve complex logic to match predictions with outcomes
+    (ok true)
   )
-  ;; Update provider reputations based on outcome
-  ;; This would involve complex logic to match predictions with outcomes
-  (ok true)
 )
 
 ;; ===========================================
@@ -512,11 +449,6 @@
 ;; Get treatment recommendation
 (define-read-only (get-treatment-recommendation (recommendation-id (buff 32)))
   (map-get? treatment-recommendations { recommendation-id: recommendation-id })
-)
-
-;; Get peer review
-(define-read-only (get-peer-review (review-id (buff 32)))
-  (map-get? peer-reviews { review-id: review-id })
 )
 
 ;; Get protocol statistics
@@ -565,34 +497,3 @@
     err-owner-only
   )
 )
-
-
-;; title: medical-consensus-protocol
-;; version:
-;; summary:
-;; description:
-
-;; traits
-;;
-
-;; token definitions
-;;
-
-;; constants
-;;
-
-;; data vars
-;;
-
-;; data maps
-;;
-
-;; public functions
-;;
-
-;; read only functions
-;;
-
-;; private functions
-;;
-

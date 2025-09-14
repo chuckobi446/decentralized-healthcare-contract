@@ -121,8 +121,7 @@
 
 (define-private (log-access (patient-id principal) (access-type (string-ascii 20)) (description (string-ascii 100)))
   (let ((log-id (sha256 (concat (unwrap-panic (to-consensus-buff? patient-id)) 
-                               (unwrap-panic (to-consensus-buff? block-height))
-                               (unwrap-panic (to-consensus-buff? tx-sender))))))
+                               (unwrap-panic (to-consensus-buff? block-height))))))
     (map-set access-logs
       { log-id: log-id }
       {
@@ -130,7 +129,7 @@
         accessor: tx-sender,
         access-type: access-type,
         timestamp: block-height,
-        ip-hash: (sha256 "unknown-ip"), ;; In production, this would be actual IP hash
+        ip-hash: 0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, ;; In production, this would be actual IP hash
         action-description: description
       }
     )
